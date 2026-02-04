@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USM Market | Officiel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+    <style>
+        :root { --primary: #004a99; --accent: #ff4757; --new: #f1c40f; --whatsapp: #25d366; }
+        body { font-family: 'Inter', sans-serif; background: #f8f9fa; margin: 0; padding-bottom: 90px; }
+        
+        header { background: white; padding: 20px; text-align: center; border-bottom: 1px solid #eee; position: sticky; top: 0; z-index: 100; }
+        
+        .products-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; padding: 15px; }
+        .product-card { background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05); position: relative; border: 1px solid #eee; transition: transform 0.2s; }
+        .product-card:active { transform: scale(0.98); }
+        
+        .product-image { width: 100%; height: 160px; object-fit: cover; background: #eee; }
+        
+        .badge { position: absolute; top: 10px; padding: 4px 10px; border-radius: 20px; font-size: 0.65rem; font-weight: 800; text-transform: uppercase; z-index: 10; }
+        .badge-new { left: 10px; background: var(--new); color: #000; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .badge-status { right: 10px; }
+        .status-true { background: rgba(39, 174, 96, 0.95); color: white; }
+        .status-false { background: rgba(149, 165, 166, 0.95); color: white; }
+
+        .product-info { padding: 12px; }
+        .product-price { font-weight: 800; color: var(--primary); font-size: 1.1rem; margin: 0; }
+        .product-name { font-size: 0.85rem; color: #555; margin: 5px 0; font-weight: 500; height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        
+        .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 8px; }
+        
+        /* Boutons footer */
+        .btn-footer { border: none; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        .like-btn { background: #fff1f2; color: var(--accent); padding: 8px 10px; font-size: 0.8rem; font-weight: 700; flex: 2; gap: 5px; }
+        .share-btn { background: #e8f9ef; color: var(--whatsapp); padding: 8px; flex: 1; font-size: 1rem; }
+        .chat-btn { text-decoration: none; background: #eef4ff; color: var(--primary); padding: 8px; border-radius: 10px; flex: 1; text-align: center; font-size: 1.1rem; }
+
+        .btn-footer:active { opacity: 0.6; }
+
+        .smart-nav { position: fixed; bottom: 0; width: 100%; background: white; display: flex; justify-content: space-around; padding: 15px 0; border-top: 1px solid #eee; box-shadow: 0 -5px 15px rgba(0,0,0,0.05); z-index: 1000; }
+        .nav-item { text-decoration: none; color: #a0a0a0; text-align: center; font-size: 0.75rem; font-weight: 600; flex: 1; }
+        .nav-item.active { color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1 style="margin:0; color: var(--primary); letter-spacing: -1.5px; font-weight: 800;">USM MARKET</h1>
+    <p style="margin: 4px 0 0; font-size: 0.7rem; color: #aaa; text-transform: uppercase; letter-spacing: 1px;">Campus ULPGL Goma</p>
+</header>
+
+<div class="products-grid" id="products-container"></div>
+
+<nav class="smart-nav">
+    <a href="index.html" class="nav-item active">🏠<br>Marché</a>
+    <a href="vendre.html" class="nav-item">🚀<br>Vendre</a>
+</nav>
+
+<script src="usm-config.js"></script>
+<script>
+    async function chargerBoutique() {
+        const { data, error } = await window.itUSM.from('produits').select('*').order('created_at', { ascending: false });
+        if (!error) afficher(data);
+    }
+
+    function afficher(liste) {
+        const container = document.getElementById('products-container');
+        container.innerHTML = "";
+        const maintenant = new Date();
+
+        liste.forEach(item => {
+            const differenceHeures = (maintenant - new Date(item.created_at)) / (1000 * 60 * 60);
+            const estNouveau = differenceHeures < 24;
+            const dispo = item.disponible !== false; 
+
+            container.innerHTML += `
+                <div class="product-card" style="opacity: ${dispo ? '1' : '0.6'}">
+                    ${estNouveau ? '<div class="badge badge-new">Nouveau</div>' : ''}
+                    <div class="badge badge-status status-${dispo}">${dispo ? 'Disponible' : 'Vendu'}</div>
+                    <img src="${item.image_url}" class="product-image" onerror="this.src='https://via.placeholder.com/150'">
+                    <div class="product-info">
+                        <p class="product-price">${item.prix}$</p>
+                        <p class="product-name">${item.nom}</p>
+                        <div class="card-footer">
+                            <button class="btn-footer like-btn" onclick="likeArticle(${item.id}, ${item.likes || 0})">
+                                ❤️ <span>${item.likes || 0}</span>
+                            </button>
+                            <button class="btn-footer share-btn" onclick="partagerArticle('${item.nom}', ${item.prix})">
+                                🔗
+                            </button>
+                            <a href="https://wa.me/${item.vendeur_whatsapp}?text=Salut, je suis intéressé par : ${item.nom}" target="_blank" class="chat-btn">
+                                💬
+                            </a>
+                        </div>
+                    </div>
+                </div>`;
+        });
+    }
+
+    async function likeArticle(id, currentLikes) {
+        const { error } = await window.itUSM.from('produits').update({ likes: currentLikes + 1 }).eq('id', id);
+        if (!error) chargerBoutique();
+    }
+
+    function partagerArticle(nom, prix) {
+        const texte = `Regarde ce que j'ai trouvé sur USM MARKET : *${nom}* à seulement *${prix}$* ! 😍\n\nRetrouve tous les articles ici : ${window.location.href}`;
+        const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(texte)}`;
+        window.open(whatsappUrl, '_blank');
+    }
+
+    window.onload = chargerBoutique;
+</script>
+</body>
+</html>

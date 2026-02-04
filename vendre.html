@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | USM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #f4f7f6; padding-bottom: 80px; margin: 0; }
+        .container { max-width: 500px; margin: auto; padding: 20px; }
+        .glass-card { background: white; border-radius: 20px; padding: 25px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid #eee; }
+        .hidden { display: none; }
+        .item-manage { display: flex; align-items: center; gap: 12px; background: white; padding: 12px; border-radius: 15px; margin-bottom: 12px; border: 1px solid #eee; }
+        .item-manage img { width: 55px; height: 55px; border-radius: 10px; object-fit: cover; }
+        .btn-status { font-size: 0.75rem; padding: 8px 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: 700; }
+        .status-on { background: #e8f5e9; color: #2e7d32; }
+        .status-off { background: #ffebee; color: #c62828; }
+        .smart-nav { position: fixed; bottom: 0; width: 100%; background: white; display: flex; justify-content: space-around; padding: 15px 0; border-top: 1px solid #eee; }
+        
+        /* Styles pour le choix de photo */
+        .source-tabs { display: flex; gap: 5px; margin-bottom: 10px; }
+        .tab-btn { flex: 1; padding: 8px; font-size: 0.8rem; border: 1px solid #ddd; border-radius: 8px; cursor: pointer; background: #f8f9fa; }
+        .tab-btn.active { background: #004a99; color: white; border-color: #004a99; }
+        #preview-img { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; border: 1px solid #ddd; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="auth-section" class="glass-card">
+        <h2 style="text-align:center;">🔐 Connexion</h2>
+        <input type="text" id="code-input" placeholder="Votre code secret (ex: 21007)" style="width:100%; padding:15px; margin-bottom:15px; border-radius:10px; border:1px solid #ddd;">
+        <button onclick="verifierAcces()" style="width:100%; padding:15px; background:#004a99; color:white; border:none; border-radius:10px; font-weight:700; cursor:pointer;">Ouvrir mon Espace</button>
+        <p id="error-msg" style="color:red; text-align:center;"></p>
+    </div>
+
+    <div id="dashboard-section" class="hidden">
+        <div class="glass-card">
+            <h3 id="welcome-msg" style="margin:0; color:#004a99;">Dashboard</h3>
+            <button onclick="toggleForm()" style="width:100%; margin-top:15px; padding:12px; background:#27ae60; color:white; border:none; border-radius:10px; font-weight:700; cursor:pointer;">+ Publier un article</button>
+            
+            <div id="publish-form" class="hidden" style="margin-top:15px; border-top:1px solid #eee; padding-top:15px;">
+                <input type="text" id="nom" placeholder="Nom de l'article" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; border:1px solid #ddd;">
+                <input type="number" id="prix" placeholder="Prix ($)" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; border:1px solid #ddd;">
+                
+                <label style="font-size: 0.8rem; font-weight: 600; color: #666;">Source de l'image :</label>
+                <div class="source-tabs">
+                    <button class="tab-btn active" id="btn-tab-file" onclick="setMode('file')">📸 Téléphone</button>
+                    <button class="tab-btn" id="btn-tab-url" onclick="setMode('url')">🔗 Lien URL</button>
+                </div>
+
+                <img id="preview-img" class="hidden">
+                
+                <input type="file" id="image_file" accept="image/*" style="width:100%; margin-bottom:10px;">
+                <input type="url" id="image_url" class="hidden" placeholder="Coller le lien https://..." style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; border:1px solid #ddd;">
+                
+                <button onclick="publierArticle()" id="publish-btn" style="width:100%; padding:12px; background:#004a99; color:white; border:none; border-radius:10px; font-weight: 700; cursor: pointer;">Mettre en vente</button>
+            </div>
+        </div>
+
+        <h4 style="margin: 25px 0 10px 5px;">📦 Vos articles</h4>
+        <div id="my-products-list"></div>
+    </div>
+</div>
+
+<nav class="smart-nav">
+    <a href="index.html" style="text-decoration:none; color:#a0a0a0;">🏠<br>Marché</a>
+    <a href="vendre.html" style="text-decoration:none; color:#004a99; font-weight:700;">🚀<br>Vendre</a>
+</nav>
+
+<script src="usm-config.js"></script>
+<script>
+    let vendeurActif = null;
+    let imageMode = 'file'; 
+    let base64String = "";
+
+    function setMode(mode) {
+        imageMode = mode;
+        const fileInput = document.getElementById('image_file');
+        const urlInput = document.getElementById('image_url');
+        const btnFile = document.getElementById('btn-tab-file');
+        const btnUrl = document.getElementById('btn-tab-url');
+        const preview = document.getElementById('preview-img');
+
+        if(mode === 'file') {
+            fileInput.classList.remove('hidden');
+            urlInput.classList.add('hidden');
+            btnFile.classList.add('active');
+            btnUrl.classList.remove('active');
+        } else {
+            fileInput.classList.add('hidden');
+            urlInput.classList.remove('hidden');
+            btnUrl.classList.add('active');
+            btnFile.classList.remove('active');
+            preview.classList.add('hidden');
+        }
+    }
+
+    // Capture de la photo du téléphone
+    document.getElementById('image_file').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = function() {
+            base64String = reader.result;
+            const preview = document.getElementById('preview-img');
+            preview.src = base64String;
+            preview.classList.remove('hidden');
+        }
+        if(file) reader.readAsDataURL(file);
+    });
+
+    async function verifierAcces() {
+        const code = document.getElementById('code-input').value;
+        const { data } = await window.itUSM.from('sallers').select('*').eq('code_vendeur', code).single();
+        if (data) {
+            vendeurActif = data;
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('dashboard-section').classList.remove('hidden');
+            document.getElementById('welcome-msg').innerText = "Vendeur : " + data.nom_vendeur;
+            chargerMesProduits();
+        } else {
+            document.getElementById('error-msg').innerText = "Code incorrect.";
+        }
+    }
+
+    async function chargerMesProduits() {
+        const { data } = await window.itUSM.from('produits').select('*').eq('vendeur_whatsapp', vendeurActif.vendeur_whatsapp).order('created_at', {ascending: false});
+        const list = document.getElementById('my-products-list');
+        list.innerHTML = "";
+        data.forEach(p => {
+            const isDispo = p.disponible !== false;
+            list.innerHTML += `
+                <div class="item-manage">
+                    <img src="${p.image_url}" onerror="this.src='https://via.placeholder.com/150'">
+                    <div style="flex:1">
+                        <div style="font-weight:600; font-size:0.9rem;">${p.nom}</div>
+                        <div style="font-size:0.75rem; color:#888;">❤️ ${p.likes || 0} Likes</div>
+                    </div>
+                    <button class="btn-status ${isDispo ? 'status-on' : 'status-off'}" onclick="toggleDispo(${p.id}, ${isDispo})">
+                        ${isDispo ? 'Disponible' : 'Vendu'}
+                    </button>
+                    <button onclick="supprimer(${p.id})" style="background:none; border:none; cursor:pointer;">🗑️</button>
+                </div>`;
+        });
+    }
+
+    async function toggleDispo(id, currentStatus) {
+        await window.itUSM.from('produits').update({ disponible: !currentStatus }).eq('id', id);
+        chargerMesProduits();
+    }
+
+    async function supprimer(id) {
+        if(confirm("Supprimer ?")) {
+            await window.itUSM.from('produits').delete().eq('id', id);
+            chargerMesProduits();
+        }
+    }
+
+    function toggleForm() { document.getElementById('publish-form').classList.toggle('hidden'); }
+
+    async function publierArticle() {
+        const btn = document.getElementById('publish-btn');
+        btn.innerText = "Publication...";
+        btn.disabled = true;
+
+        let finalUrl = "";
+        if(imageMode === 'file') {
+            finalUrl = base64String;
+            if(!finalUrl) { alert("Choisissez une photo"); btn.disabled = false; btn.innerText = "Mettre en vente"; return; }
+        } else {
+            finalUrl = document.getElementById('image_url').value;
+            if(!finalUrl) { alert("Mettez un lien URL"); btn.disabled = false; btn.innerText = "Mettre en vente"; return; }
+        }
+
+        const obj = {
+            nom: document.getElementById('nom').value,
+            prix: document.getElementById('prix').value,
+            image_url: finalUrl,
+            vendeur_whatsapp: vendeurActif.vendeur_whatsapp,
+            disponible: true,
+            likes: 0
+        };
+
+        const { error } = await window.itUSM.from('produits').insert([obj]);
+        
+        if(error) {
+            alert("Erreur : " + error.message);
+        } else {
+            alert("✅ Article en ligne !");
+            // Reset formulaire
+            document.getElementById('nom').value = "";
+            document.getElementById('prix').value = "";
+            document.getElementById('image_url').value = "";
+            document.getElementById('image_file').value = "";
+            document.getElementById('preview-img').classList.add('hidden');
+            toggleForm();
+            chargerMesProduits();
+        }
+        btn.innerText = "Mettre en vente";
+        btn.disabled = false;
+    }
+</script>
+</body>
+</html>
